@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Claude: Balas pesan (ala WhatsApp)
 // @namespace    claude-balas-pesan
-// @version      0.1.0
+// @version      0.2.0
 // @description  Tombol "Balas" di setiap bubble Claude di claude.ai. Kartu "Membalas Claude" muncul di atas kotak input; saat dikirim, kutipan pesan otomatis ditaruh di awal pesan Anda.
 // @match        https://claude.ai/*
 // @grant        none
@@ -14,9 +14,29 @@
   // Struktur halaman claude.ai bisa berubah sewaktu-waktu; selektor dikumpulkan di sini
   // supaya mudah diperbaiki.
   const SEL = {
-    assistant: '.font-claude-response, .font-claude-message',
-    editor: 'div.ProseMirror[contenteditable="true"]',
-    sendButton: 'button[aria-label*="Send" i], button[aria-label*="Kirim" i]',
+    // Isi jawaban Claude (beberapa nama yang pernah dipakai claude.ai).
+    assistant: [
+      '.font-claude-response',
+      '.font-claude-message',
+      '[data-testid="assistant-message"]',
+      '[data-message-author-role="assistant"]',
+    ].join(', '),
+    // Tombol "Salin" di bawah jawaban Claude: dipakai kalau selektor di atas tidak cocok.
+    copyButton: [
+      'button[data-testid="action-bar-copy"]',
+      'button[aria-label="Copy" i]',
+      'button[aria-label="Salin" i]',
+      'button[aria-label*="Copy" i]',
+    ].join(', '),
+    userMessage: '[data-testid="user-message"]',
+    markdown: '.standard-markdown, .progressive-markdown, [class*="markdown"], .prose',
+    editor: [
+      'div.ProseMirror[contenteditable="true"]',
+      '[contenteditable="true"][role="textbox"]',
+      'fieldset [contenteditable="true"]',
+      'textarea',
+    ].join(', '),
+    sendButton: 'button[aria-label*="Send" i], button[aria-label*="Kirim" i], button[type="submit"]',
   };
   const MAX_QUOTE = 800;
   const SNIPPET = 140;
@@ -38,6 +58,12 @@
     }
     .cbp-host:hover > .cbp-btn, .cbp-btn:focus-visible { display: inline-flex; }
     @media (hover: none) { .cbp-btn { display: inline-flex; opacity: .75; } }
+    .cbp-btn.cbp-inline { position: static; display: inline-flex; box-shadow: none; margin-left: 4px; }
+    .cbp-badge {
+      position: fixed; right: 12px; bottom: 12px; z-index: 60; cursor: pointer;
+      padding: 3px 10px; border-radius: 999px; font: 11px/1.5 system-ui, sans-serif;
+      background: ${ACCENT}; color: #fff; opacity: .85;
+    }
     .cbp-card {
       position: fixed; z-index: 50; display: none;
       box-sizing: border-box; padding: 8px 36px 8px 12px; border-radius: 10px;
@@ -78,7 +104,12 @@
   }
 
   function editor() {
-    return document.querySelector(SEL.editor);
+    // Coba selektor satu per satu, sesuai urutan prioritas.
+    for (const sel of SEL.editor.split(', ')) {
+      const el = document.querySelector(sel);
+      if (el) return el;
+    }
+    return null;
   }
 
   function placeCard() {
@@ -109,24 +140,70 @@
   setInterval(placeCard, 500);
 
   // ---------- tombol "Balas" di setiap bubble Claude ----------
-  function decorate() {
+  function addButton(host, getText, inline) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = inline ? 'cbp-btn cbp-inline' : 'cbp-btn';
+    btn.textContent = '↩ Balas';
+    btn.title = 'Balas pesan ini';
+    btn.addEventListener('click', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const text = getText().replace(/↩ Balas\s*/g, '').trim();
+      if (text) setTarget(text);
+    });
+    host.appendChild(btn);
+  }
+
+  // Cara 1: elemen isi jawaban Claude dikenali langsung; tombol muncul saat hover.
+  function byContent() {
     document.querySelectorAll(SEL.assistant).forEach(el => {
-      if (el.dataset.cbp) return;
+      if (el.dataset.cbp || el.closest('[data-cbp]')) return;
       el.dataset.cbp = '1';
       el.classList.add('cbp-host');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cbp-btn';
-      btn.textContent = '↩ Balas';
-      btn.addEventListener('click', ev => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const text = el.innerText.replace(/↩ Balas\s*$/, '').trim();
-        setTarget(text);
-      });
-      el.appendChild(btn);
+      addButton(el, () => el.innerText, false);
     });
   }
+
+  // Cara 2: di samping tombol "Salin" di bawah jawaban Claude.
+  function byCopyButton() {
+    document.querySelectorAll(SEL.copyButton).forEach(copy => {
+      const bar = copy.parentElement;
+      if (!bar || bar.dataset.cbpBar) return;
+      // Naik ke pembungkus yang memuat teks jawaban (markdown).
+      let box = bar;
+      let md = null;
+      for (let i = 0; i < 8 && box.parentElement && !md; i++) {
+        box = box.parentElement;
+        md = box.querySelector(SEL.markdown);
+      }
+      if (!md || md.closest(SEL.userMessage)) return;
+      if (md.closest('[data-cbp]')) return; // sudah ditangani cara 1
+      bar.dataset.cbpBar = '1';
+      addButton(bar, () => md.innerText, true);
+    });
+  }
+
+  let found = 0;
+  function decorate() {
+    byContent();
+    byCopyButton();
+    const n = document.querySelectorAll('.cbp-btn').length;
+    if (n !== found) {
+      found = n;
+      badge.textContent = `↩ Balas aktif · ${n} pesan`;
+    }
+  }
+
+  // Tanda kecil di pojok: skrip berjalan, dan berapa pesan yang mendapat tombol.
+  const badge = document.createElement('div');
+  badge.className = 'cbp-badge';
+  badge.textContent = '↩ Balas aktif · 0 pesan';
+  badge.title = 'Userscript "Balas pesan" berjalan. Klik untuk menyembunyikan.';
+  badge.addEventListener('click', () => badge.remove());
+  document.body.appendChild(badge);
+  console.info('[balas-pesan] userscript berjalan');
+
   new MutationObserver(decorate).observe(document.body, { childList: true, subtree: true });
   decorate();
 
@@ -141,6 +218,13 @@
     if (!target || !ed) return;
     const text = quoteOf(target) + '\n\n';
     setTarget(null);
+    if (ed.tagName === 'TEXTAREA') {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      set.call(ed, text + ed.value);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+      await tick();
+      return;
+    }
     if (!ed.contains(document.activeElement)) {
       ed.focus();
       await tick(300); // editor mengabaikan perubahan kursor sesaat setelah difokuskan
@@ -165,7 +249,7 @@
   document.addEventListener('keydown', ev => {
     if (resending || ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || !target) return;
     if (!ev.target.closest || !ev.target.closest(SEL.editor)) return;
-    if (!editor()?.innerText.trim()) return; // pesan kosong: biarkan
+    if (!(editor()?.value ?? editor()?.innerText ?? '').trim()) return; // pesan kosong: biarkan
     ev.preventDefault();
     ev.stopImmediatePropagation();
     const ed = editor();

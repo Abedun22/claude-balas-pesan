@@ -32,6 +32,8 @@ Cara pakai:
 2. Buka `userscript/claude-balas.user.js` di repositori ini, klik **Raw**, lalu setujui pemasangan. Atau buat skrip baru di Tampermonkey dan tempel isi file itu.
 3. Muat ulang claude.ai.
 
+Begitu skrip berjalan, di pojok kanan bawah muncul tanda biru kecil **↩ Balas aktif · N pesan** (klik untuk menyembunyikan). Kalau tanda itu tidak muncul, skripnya tidak berjalan: di Chrome/Edge, buka detail ekstensi Tampermonkey dan nyalakan **Allow User Scripts** (atau mode pengembang di halaman ekstensi), lalu muat ulang claude.ai.
+
 Cara pakai: arahkan kursor ke jawaban Claude → **↩ Balas** → kartu muncul di atas kotak input → ketik → Enter. Saat dikirim, kutipan (`> …`) otomatis ditaruh di awal pesan Anda. Esc atau **✕** membatalkan.
 
 Batasnya: hanya di browser desktop (bukan aplikasi ponsel/desktop); kutipan terlihat sebagai teks `>` di pesan Anda; dan karena bergantung pada struktur halaman claude.ai, skrip bisa berhenti bekerja kalau halamannya berubah. Selektor yang dipakai ada di bagian `SEL` di awal skrip.
