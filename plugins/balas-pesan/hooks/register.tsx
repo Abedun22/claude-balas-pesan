@@ -6,8 +6,9 @@ import type { ReplyTarget } from '../types'
 const target = atom({ plugin: 'balas-pesan', key: 'target' } as const, null)
 const sent = atom({ plugin: 'balas-pesan', key: 'sent' } as const, {})
 
-const ACCENT = '#25a3d9'
-const CARD_BG = '#2a2f35'
+// Warna tema: ikut tema terang/gelap aplikasi.
+const ACCENT = 'suggestion'
+const EDGE = 'promptBorder'
 const SNIPPET = 140
 
 // Teks tiap bubble Claude yang sudah digambar, menurut requestId-nya
@@ -32,7 +33,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'balas',
       description:
-        'Balas pesan Claude: /balas (terakhir), /balas 3 (ke-3 dari akhir), /balas kata (yang memuat kata itu)',
+        'Balas pesan Claude: /balas (terakhir), /balas 3 (ke-3 dari akhir), /balas kata (yang memuat kata itu), /balas batal',
     })
     return next(e)
   })
@@ -81,13 +82,15 @@ export const register: Register = on => {
 
     const { Box, Button, Text } = $.ui.resolve(e)
     return (
-      <Box flexDirection="row" backgroundColor={CARD_BG}>
-        <Box width={1} backgroundColor={ACCENT} />
-        <Box flexDirection="column" flexGrow={1} paddingX={1}>
+      <Box flexDirection="row" borderStyle="round" borderColor={EDGE}>
+        <Box width={1} flexShrink={0} backgroundColor={ACCENT} />
+        <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
           <Text color={ACCENT} bold>Membalas Claude</Text>
           <Text dimColor wrap="truncate-end">{t.snippet}</Text>
         </Box>
-        <Button key="batal" label="✕" onPress={() => update($, target, () => null)} />
+        <Box flexShrink={0} paddingRight={1}>
+          <Button key="batal" label="✕ Batal" onPress={() => update($, target, () => null)} />
+        </Box>
       </Box>
     )
   })
@@ -124,9 +127,9 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     return (
       <Box flexDirection="column">
-        <Box flexDirection="row" backgroundColor={CARD_BG}>
-          <Box width={1} backgroundColor={ACCENT} />
-          <Box flexDirection="column" flexGrow={1} paddingX={1}>
+        <Box flexDirection="row" borderStyle="round" borderColor={EDGE}>
+          <Box width={1} flexShrink={0} backgroundColor={ACCENT} />
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
             <Text color={ACCENT} bold>Claude</Text>
             <Text dimColor wrap="truncate-end">{snippet}</Text>
           </Box>
@@ -147,6 +150,10 @@ export const register: Register = on => {
     if (replies.length === 0) return { text: 'Belum ada pesan Claude untuk dibalas.' }
 
     const arg = e.args.trim()
+    if (arg === 'batal') {
+      await update($, target, () => null)
+      return { text: 'Balasan dibatalkan.' }
+    }
     let picked: string | undefined
     if (arg === '') picked = replies[0]?.text
     else if (/^\d+$/.test(arg)) picked = replies[Number(arg) - 1]?.text

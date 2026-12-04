@@ -24,7 +24,7 @@ Cara pakai:
 - Arahkan kursor ke bubble Claude lalu tekan **↩ Balas** (di ponsel tombolnya selalu tampil), atau klik kanan bubble.
 - Kartu **Membalas Claude** muncul di atas kotak input; **✕** membatalkan.
 - Kirim balasan seperti biasa. Pesan yang dibalas ikut terkirim ke Claude secara tersembunyi, dan bubble Anda diberi kartu kutipan.
-- Tanpa mouse: `/balas` (pesan terakhir), `/balas 3` (ke-3 dari akhir), `/balas kata` (pesan terakhir yang memuat kata itu).
+- Tanpa mouse: `/balas` (pesan terakhir), `/balas 3` (ke-3 dari akhir), `/balas kata` (pesan terakhir yang memuat kata itu), `/balas batal` (membatalkan).
 
 ## 2. Userscript untuk claude.ai
 

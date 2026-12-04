@@ -35,3 +35,28 @@ test('Balas → kartu di atas input → pesan yang dibalas ikut terkirim', async
   await bubble.unmount()
   await band.unmount()
 })
+
+test('✕ Batal menghapus kartu balasan', async $ => {
+  const bubble = await $.ui.mount({
+    plugin: 'balas-pesan',
+    surface: 'desktop',
+    component: 'AssistantMessage',
+    requestId: 'm2',
+    props: { text: 'Pesan apa saja', isFirstOfReply: true },
+  })
+  await bubble.press({ key: 'balas' })
+  const band = await $.ui.mount({
+    plugin: 'balas-pesan',
+    surface: 'desktop',
+    component: 'AbovePrompt',
+    props: {
+      hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6,
+      bodyColumns: 80, scroll: { offset: 0, bodyRows: 6 }, view: {},
+    },
+  })
+  expect(await band.find({ key: 'batal' })).toBeDefined()
+  await band.press({ key: 'batal' })
+  expect(JSON.stringify(await band.drawn())).not.toContain('Membalas Claude')
+  await bubble.unmount()
+  await band.unmount()
+})
