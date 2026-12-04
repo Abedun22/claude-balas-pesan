@@ -1,0 +1,5 @@
+{
+  "name": "claude-balas-pesan",
+  "owner": { "name": "Abedun22" },
+  "plugins": [{ "name": "balas-pesan", "source": "./plugins/balas-pesan" }]
+}

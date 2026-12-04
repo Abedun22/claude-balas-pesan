@@ -1,0 +1,7 @@
+{
+  "name": "balas-pesan",
+  "version": "0.2.0",
+  "license": "MIT",
+  "description": "Balas pesan Claude ala WhatsApp: kartu \"Membalas\" di atas kotak input, pesan yang dibalas ikut terkirim tanpa copas",
+  "types": "./types/index.d.ts"
+}
