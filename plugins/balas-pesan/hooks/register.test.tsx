@@ -60,3 +60,34 @@ test('✕ Batal menghapus kartu balasan', async $ => {
   await bubble.unmount()
   await band.unmount()
 })
+
+test('Balas pesan sendiri → kartu "Membalas Anda" → Claude diberi tahu itu revisi', async ($, on) => {
+  const contexts: (readonly string[] | undefined)[] = []
+  on('prompt.submit', (_, e) => {
+    contexts.push(e.context)
+    return { text: e.text, context: e.context }
+  })
+  const mine = await $.ui.mount({
+    plugin: 'balas-pesan',
+    surface: 'desktop',
+    component: 'UserMessage',
+    requestId: 'u1',
+    props: { text: 'Besok rapat jam 9', origin: { kind: 'composer' }, isExpanded: true },
+  })
+  await mine.press({ key: 'balas' })
+  const band = await $.ui.mount({
+    plugin: 'balas-pesan',
+    surface: 'desktop',
+    component: 'AbovePrompt',
+    props: {
+      hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6,
+      bodyColumns: 80, scroll: { offset: 0, bodyRows: 6 }, view: {},
+    },
+  })
+  expect(JSON.stringify(await band.drawn())).toContain('Membalas Anda')
+  await $.prompt.submit({ text: 'Ralat: jam 10', wait: false, origin: { kind: 'composer' } })
+  expect(contexts[0]?.at(-1)).toContain('pesan_pengguna_yang_dibalas')
+  expect(contexts[0]?.at(-1)).toContain('Besok rapat jam 9')
+  await mine.unmount()
+  await band.unmount()
+})

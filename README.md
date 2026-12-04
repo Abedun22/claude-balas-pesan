@@ -1,6 +1,6 @@
 # Balas pesan Claude (ala WhatsApp)
 
-Fitur "Balas" untuk pesan Claude: tekan **↩ Balas** pada bubble Claude, muncul kartu **Membalas Claude** di atas kotak input, ketik balasan, kirim. Tidak perlu menyalin ulang pesan yang dibalas.
+Fitur "Balas" untuk pesan Claude **dan pesan Anda sendiri** (untuk meralat atau menindaklanjutinya): tekan **↩ Balas** pada bubble Claude, muncul kartu **Membalas Claude** di atas kotak input, ketik balasan, kirim. Tidak perlu menyalin ulang pesan yang dibalas.
 
 Isi repositori ini:
 
@@ -21,10 +21,10 @@ Jawab `y` untuk menambahkan marketplace, lalu pilih scope **user** supaya aktif 
 
 Cara pakai:
 
-- Arahkan kursor ke bubble Claude lalu tekan **↩ Balas** (di ponsel tombolnya selalu tampil), atau klik kanan bubble.
-- Kartu **Membalas Claude** muncul di atas kotak input; **✕** membatalkan.
+- Arahkan kursor ke bubble Claude atau bubble Anda sendiri lalu tekan **↩ Balas** (di ponsel tombolnya selalu tampil), atau klik kanan bubble.
+- Kartu **Membalas Claude** (atau **Membalas Anda**) muncul di atas kotak input; **✕** membatalkan.
 - Kirim balasan seperti biasa. Pesan yang dibalas ikut terkirim ke Claude secara tersembunyi, dan bubble Anda diberi kartu kutipan.
-- Tanpa mouse: `/balas` (pesan terakhir), `/balas 3` (ke-3 dari akhir), `/balas kata` (pesan terakhir yang memuat kata itu), `/balas batal` (membatalkan).
+- Tanpa mouse: `/balas` (pesan terakhir), `/balas 3` (ke-3 dari akhir), `/balas kata` (pesan terakhir yang memuat kata itu), `/balas saya` / `/balas saya 2` (pesan Anda sendiri), `/balas batal` (membatalkan).
 
 ## 2. Userscript untuk claude.ai
 

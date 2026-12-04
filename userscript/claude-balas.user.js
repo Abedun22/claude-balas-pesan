@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Claude: Balas pesan (ala WhatsApp)
 // @namespace    claude-balas-pesan
-// @version      0.2.0
-// @description  Tombol "Balas" di setiap bubble Claude di claude.ai. Kartu "Membalas Claude" muncul di atas kotak input; saat dikirim, kutipan pesan otomatis ditaruh di awal pesan Anda.
+// @version      0.3.0
+// @description  Tombol "Balas" di setiap bubble Claude dan bubble Anda sendiri di claude.ai. Kartu "Membalas Claude" muncul di atas kotak input; saat dikirim, kutipan pesan otomatis ditaruh di awal pesan Anda.
 // @match        https://claude.ai/*
 // @grant        none
 // @run-at       document-idle
@@ -42,7 +42,8 @@
   const SNIPPET = 140;
   const ACCENT = '#25a3d9';
 
-  let target = null; // teks pesan Claude yang sedang dibalas
+  let target = null; // teks pesan yang sedang dibalas
+  let targetFrom = 'claude'; // 'claude' atau 'anda'
 
   // ---------- gaya ----------
   const style = document.createElement('style');
@@ -128,8 +129,10 @@
     card.style.top = (r.top - card.offsetHeight - 6) + 'px';
   }
 
-  function setTarget(text) {
+  function setTarget(text, from = 'claude') {
     target = text;
+    targetFrom = from;
+    card.querySelector('b').textContent = from === 'anda' ? 'Membalas Anda' : 'Membalas Claude';
     card.querySelector('span').textContent = text ? snippetOf(text) : '';
     placeCard();
     if (text) editor()?.focus();
@@ -140,7 +143,7 @@
   setInterval(placeCard, 500);
 
   // ---------- tombol "Balas" di setiap bubble Claude ----------
-  function addButton(host, getText, inline) {
+  function addButton(host, getText, inline, from = 'claude') {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = inline ? 'cbp-btn cbp-inline' : 'cbp-btn';
@@ -150,7 +153,7 @@
       ev.preventDefault();
       ev.stopPropagation();
       const text = getText().replace(/↩ Balas\s*/g, '').trim();
-      if (text) setTarget(text);
+      if (text) setTarget(text, from);
     });
     host.appendChild(btn);
   }
@@ -162,6 +165,16 @@
       el.dataset.cbp = '1';
       el.classList.add('cbp-host');
       addButton(el, () => el.innerText, false);
+    });
+  }
+
+  // Pesan Anda sendiri: untuk meralat atau menindaklanjutinya.
+  function byUserMessage() {
+    document.querySelectorAll(SEL.userMessage).forEach(el => {
+      if (el.dataset.cbp) return;
+      el.dataset.cbp = '1';
+      el.classList.add('cbp-host');
+      addButton(el, () => el.innerText, false, 'anda');
     });
   }
 
@@ -188,6 +201,7 @@
   function decorate() {
     byContent();
     byCopyButton();
+    byUserMessage();
     const n = document.querySelectorAll('.cbp-btn').length;
     if (n !== found) {
       found = n;
@@ -216,7 +230,8 @@
   async function insertQuote() {
     const ed = editor();
     if (!target || !ed) return;
-    const text = quoteOf(target) + '\n\n';
+    const head = targetFrom === 'anda' ? 'Menindaklanjuti pesan saya sebelumnya:\n' : '';
+    const text = head + quoteOf(target) + '\n\n';
     setTarget(null);
     if (ed.tagName === 'TEXTAREA') {
       const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;

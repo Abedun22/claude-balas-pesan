@@ -1,19 +1,22 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { ReplyTarget } from '../types'
+import type { Author, ReplyTarget } from '../types'
 
 const target = atom({ plugin: 'balas-pesan', key: 'target' } as const, null)
 const sent = atom({ plugin: 'balas-pesan', key: 'sent' } as const, {})
+const replies = atom({ plugin: 'balas-pesan', key: 'replies' } as const, {})
 
 // Warna tema: ikut tema terang/gelap aplikasi.
 const ACCENT = 'suggestion'
 const EDGE = 'promptBorder'
 const SNIPPET = 140
 
-// Teks tiap bubble Claude yang sudah digambar, menurut requestId-nya
+// Teks tiap bubble yang sudah digambar, menurut requestId-nya
 // (menu klik kanan hanya tahu id baris).
 const texts = new Map<string, string>()
+
+const NAME: Record<Author, string> = { claude: 'Claude', anda: 'Anda' }
 
 function snippetOf(text: string): string {
   const flat = text
@@ -24,8 +27,8 @@ function snippetOf(text: string): string {
   return flat.length > SNIPPET ? `${flat.slice(0, SNIPPET).trimEnd()}…` : flat
 }
 
-function targetOf(text: string): ReplyTarget {
-  return { text, snippet: snippetOf(text) }
+function targetOf(text: string, from: Author): ReplyTarget {
+  return { text, snippet: snippetOf(text), from }
 }
 
 export const register: Register = on => {
@@ -33,7 +36,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'balas',
       description:
-        'Balas pesan Claude: /balas (terakhir), /balas 3 (ke-3 dari akhir), /balas kata (yang memuat kata itu), /balas batal',
+        'Balas pesan Claude: /balas (terakhir), /balas 3 (ke-3 dari akhir), /balas kata (yang memuat kata itu), /balas saya (pesan Anda sendiri), /balas batal',
     })
     return next(e)
   })
@@ -43,7 +46,7 @@ export const register: Register = on => {
     const original = await next(e)
     const text = e.props.text
     if (text.trim() === '') return original
-    texts.set(e.requestId, text)
+    texts.set(`claude:${e.requestId}`, text)
 
     const { Box, Button, Text } = $.ui.resolve(e)
     const touch = e.surface === 'mobile'
@@ -52,7 +55,7 @@ export const register: Register = on => {
       <Box key={`balas:${e.requestId}`} flexDirection="column">
         {original}
         <Box display={touch ? 'flex' : 'none'} hover={{ display: 'flex' }}>
-          <Button key="balas" onPress={() => update($, target, () => targetOf(text))}>
+          <Button key="balas" onPress={() => update($, target, () => targetOf(text, 'claude'))}>
             <Text dimColor>↩ Balas</Text>
           </Button>
         </Box>
@@ -63,13 +66,16 @@ export const register: Register = on => {
   // Klik kanan / tekan lama pada bubble Claude.
   on('ui.render', { component: 'ContextMenu' }, ($, e, next) => {
     const row = e.props.row
-    const text =
-      row?.component === 'AssistantMessage' ? texts.get(row.requestId) : undefined
-    if (text === undefined) return next(e)
+    const from: Author | undefined =
+      row?.component === 'AssistantMessage' ? 'claude'
+      : row?.component === 'UserMessage' ? 'anda'
+      : undefined
+    const text = from && row ? texts.get(`${from}:${row.requestId}`) : undefined
+    if (from === undefined || text === undefined) return next(e)
 
     const { Button } = $.ui.resolve(e)
     return (
-      <Button key="balas" onPress={() => update($, target, () => targetOf(text))}>
+      <Button key="balas" onPress={() => update($, target, () => targetOf(text, from))}>
         ↩ Balas
       </Button>
     )
@@ -85,7 +91,7 @@ export const register: Register = on => {
       <Box flexDirection="row" borderStyle="round" borderColor={EDGE}>
         <Box width={1} flexShrink={0} backgroundColor={ACCENT} />
         <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
-          <Text color={ACCENT} bold>Membalas Claude</Text>
+          <Text color={ACCENT} bold>{`Membalas ${NAME[t.from ?? 'claude']}`}</Text>
           <Text dimColor wrap="truncate-end">{t.snippet}</Text>
         </Box>
         <Box flexShrink={0} paddingRight={1}>
@@ -102,15 +108,21 @@ export const register: Register = on => {
       return next(e)
     }
 
+    const from = t.from ?? 'claude'
     const note =
-      'Pengguna sedang membalas pesan Anda (Claude) sebelumnya berikut ini; ' +
-      'pesannya di atas adalah tanggapan atas pesan ini:\n' +
-      `<pesan_yang_dibalas>\n${t.text}\n</pesan_yang_dibalas>`
+      from === 'claude'
+        ? 'Pengguna sedang membalas pesan Anda (Claude) sebelumnya berikut ini; ' +
+          'pesannya di atas adalah tanggapan atas pesan ini:\n' +
+          `<pesan_yang_dibalas>\n${t.text}\n</pesan_yang_dibalas>`
+        : 'Pengguna sedang membalas pesannya sendiri yang ia kirim sebelumnya (berikut ini): ' +
+          'pesannya di atas merevisi, meralat, atau menindaklanjuti pesan itu. ' +
+          'Perlakukan pesan lama itu dengan koreksi dari pesan baru:\n' +
+          `<pesan_pengguna_yang_dibalas>\n${t.text}\n</pesan_pengguna_yang_dibalas>`
     const result = await next({ ...e, context: [...(e.context ?? []), note] })
 
     if (result.drop === undefined) {
-      await update($, sent, old => {
-        const entries = Object.entries({ ...old, [e.text]: t.snippet })
+      await update($, replies, old => {
+        const entries = Object.entries({ ...old, [e.text]: { from, snippet: t.snippet } })
         return Object.fromEntries(entries.slice(-50))
       })
       await update($, target, () => null)
@@ -118,53 +130,73 @@ export const register: Register = on => {
     return result
   })
 
-  // Kartu kutipan di atas bubble pesan Anda yang merupakan balasan.
+  // Bubble pesan Anda: kartu kutipan (kalau ia sebuah balasan) dan tombol "Balas".
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const original = await next(e)
-    const snippet = (await read($, sent))[e.props.text]
-    if (snippet === undefined) return original
+    const text = e.props.text
+    const own = e.props.origin.kind === 'composer' && text.trim() !== ''
+    const legacy = (await read($, sent))[text]
+    const quoted = (await read($, replies))[text] ??
+      (legacy === undefined ? undefined : { from: 'claude' as const, snippet: legacy })
+    if (!own && quoted === undefined) return original
+    if (own) texts.set(`anda:${e.requestId}`, text)
 
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const touch = e.surface === 'mobile'
+
     return (
-      <Box flexDirection="column">
-        <Box flexDirection="row" borderStyle="round" borderColor={EDGE}>
-          <Box width={1} flexShrink={0} backgroundColor={ACCENT} />
-          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
-            <Text color={ACCENT} bold>Claude</Text>
-            <Text dimColor wrap="truncate-end">{snippet}</Text>
+      <Box key={`balas-anda:${e.requestId}`} flexDirection="column">
+        {quoted !== undefined && (
+          <Box flexDirection="row" borderStyle="round" borderColor={EDGE}>
+            <Box width={1} flexShrink={0} backgroundColor={ACCENT} />
+            <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
+              <Text color={ACCENT} bold>{NAME[quoted.from]}</Text>
+              <Text dimColor wrap="truncate-end">{quoted.snippet}</Text>
+            </Box>
           </Box>
-        </Box>
+        )}
         {original}
+        {own && (
+          <Box display={touch ? 'flex' : 'none'} hover={{ display: 'flex' }} justifyContent="flex-end">
+            <Button key="balas" onPress={() => update($, target, () => targetOf(text, 'anda'))}>
+              <Text dimColor>↩ Balas</Text>
+            </Button>
+          </Box>
+        )}
       </Box>
     )
   })
 
   // Cadangan tanpa mouse: /balas memilih pesan yang dibalas.
   on('command.run', { command: 'balas' }, async ($, e) => {
-    const all = await $.session.messages({ last: 200 })
-    if ('deny' in all) return { text: 'Riwayat percakapan tidak bisa dibaca.' }
-
-    const replies = all
-      .filter(m => m.role === 'assistant' && m.text.trim() !== '')
-      .reverse()
-    if (replies.length === 0) return { text: 'Belum ada pesan Claude untuk dibalas.' }
-
-    const arg = e.args.trim()
+    let arg = e.args.trim()
     if (arg === 'batal') {
       await update($, target, () => null)
       return { text: 'Balasan dibatalkan.' }
     }
+
+    const all = await $.session.messages({ last: 200 })
+    if ('deny' in all) return { text: 'Riwayat percakapan tidak bisa dibaca.' }
+
+    const from: Author = /^saya\b/i.test(arg) ? 'anda' : 'claude'
+    if (from === 'anda') arg = arg.replace(/^saya\s*/i, '')
+    const role = from === 'anda' ? 'user' : 'assistant'
+    const pool = all
+      .filter(m => m.role === role && m.text.trim() !== '' && !/^\s*(\/|<)/.test(m.text))
+      .reverse()
+    if (pool.length === 0) return { text: `Belum ada pesan ${NAME[from]} untuk dibalas.` }
+
     let picked: string | undefined
-    if (arg === '') picked = replies[0]?.text
-    else if (/^\d+$/.test(arg)) picked = replies[Number(arg) - 1]?.text
+    if (arg === '') picked = pool[0]?.text
+    else if (/^\d+$/.test(arg)) picked = pool[Number(arg) - 1]?.text
     else {
       const needle = arg.toLowerCase()
-      picked = replies.find(m => m.text.toLowerCase().includes(needle))?.text
+      picked = pool.find(m => m.text.toLowerCase().includes(needle))?.text
     }
     if (picked === undefined) return { text: `Pesan "${arg}" tidak ditemukan.` }
 
-    const chosen = targetOf(picked)
+    const chosen = targetOf(picked, from)
     await update($, target, () => chosen)
-    return { text: `Membalas: ${chosen.snippet}` }
+    return { text: `Membalas ${NAME[from]}: ${chosen.snippet}` }
   })
 }
