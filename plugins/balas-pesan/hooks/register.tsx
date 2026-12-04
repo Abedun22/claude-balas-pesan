@@ -18,6 +18,10 @@ const texts = new Map<string, string>()
 
 const NAME: Record<Author, string> = { claude: 'Claude', anda: 'Anda' }
 
+// Asal pesan yang benar-benar ditulis orangnya: kotak input di terminal,
+// aplikasi (lewat bridge / SDK), atau pesan lama tanpa cap asal.
+const PERSON = new Set(['composer', 'bridge', 'sdk', 'unclassified'])
+
 function snippetOf(text: string): string {
   const flat = text
     .replace(/```[\s\S]*?```/g, '[kode]')
@@ -104,7 +108,7 @@ export const register: Register = on => {
   // Saat Anda mengirim: pesan yang dibalas ikut ke Claude (tak terlihat di layar).
   on('prompt.submit', async ($, e, next) => {
     const t = await read($, target)
-    if (t === null || e.command !== undefined || e.origin.kind !== 'composer') {
+    if (t === null || e.command !== undefined || !PERSON.has(e.origin.kind)) {
       return next(e)
     }
 
@@ -134,7 +138,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const original = await next(e)
     const text = e.props.text
-    const own = e.props.origin.kind === 'composer' && text.trim() !== ''
+    const own = PERSON.has(e.props.origin.kind) && e.props.from === undefined && text.trim() !== ''
     const legacy = (await read($, sent))[text]
     const quoted = (await read($, replies))[text] ??
       (legacy === undefined ? undefined : { from: 'claude' as const, snippet: legacy })

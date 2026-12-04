@@ -91,3 +91,17 @@ test('Balas pesan sendiri → kartu "Membalas Anda" → Claude diberi tahu itu r
   await mine.unmount()
   await band.unmount()
 })
+
+test('pesan Anda dari aplikasi (bridge/sdk) juga dapat tombol Balas', async $ => {
+  for (const kind of ['bridge', 'sdk'] as const) {
+    const mine = await $.ui.mount({
+      plugin: 'balas-pesan',
+      surface: 'desktop',
+      component: 'UserMessage',
+      requestId: `u-${kind}`,
+      props: { text: 'tes', origin: { kind }, isExpanded: true },
+    })
+    expect(await mine.find({ key: 'balas' })).toBeDefined()
+    await mine.unmount()
+  }
+})
